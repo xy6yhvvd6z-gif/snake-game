@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>璐悆铔?/title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0a0e17; color:#e0e7ef; font-family:sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; padding:20px; user-select:none; -webkit-user-select:none;
+  }
+  .info { display:flex; gap:20px; margin-bottom:16px; font-size:14px; }
+  .info span { color:#5a6a80; }
+  .info strong { color:#00ffc8; }
+  canvas {
+    display:block; border-radius:16px; border:2px solid #1e2a3e;
+    cursor:pointer; touch-action:none;
+  }
+  .btns { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(2,64px); gap:8px; margin-top:16px; }
+  .btn {
+    width:64px; height:64px; border:1.5px solid #1e2a3e;
+    border-radius:14px; background:#1a2540; color:#00ffc8;
+    font-size:24px; display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .btn:active { background:#00ffc8; color:#0a0e17; border-color:#00ffc8; }
+  .tip { margin-top:12px; font-size:11px; color:#5a6a80; }
+  #over {
+    display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    background:#141c2b; border:2px solid #1e2a3e; border-radius:20px;
+    padding:32px 48px; text-align:center; z-index:20;
+  }
+  #over h2 { color:#ff3366; font-size:26px; margin-bottom:10px; }
+  #over .fs { color:#fbbf24; font-size:22px; margin-bottom:20px; }
+  #over button {
+    font-size:14px; font-weight:bold; padding:12px 32px;
+    border:none; border-radius:50px; background:#00ffc8; color:#0a0e17; cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="info">
+  <span>鍒嗘暟 <strong id="s">0</strong></span>
+  <span>绛夌骇 <strong id="l">1</strong></span>
+  <span>鏈€楂?<strong id="b">0</strong></span>
+</div>
+
+<canvas id="c" width="324" height="324"></canvas>
+
+<div class="btns">
+  <div></div>
+  <div class="btn" id="bu">鈫?/div>
+  <div></div>
+  <div class="btn" id="bl">鈫?/div>
+  <div class="btn" id="bd">鈫?/div>
+  <div class="btn" id="br">鈫?/div>
+</div>
+
+<div class="tip">鐐瑰嚮灞忓箷寮€濮?/ 鏂瑰悜閿Щ鍔?/div>
+
+<div id="over">
+  <h2>GAME OVER</h2>
+  <div class="fs" id="fs"></div>
+  <button id="retry">鍐嶆潵涓€灞€</button>
+</div>
+
+<script>
+var COL = 18, ROW = 18, SZ = 18;
+var cvs = document.getElementById('c');
+var ctx = cvs.getContext('2d');
+var SE = document.getElementById('s');
+var LE = document.getElementById('l');
+var BE = document.getElementById('b');
+var OE = document.getElementById('over');
+var FSE = document.getElementById('fs');
+
+var best = 0;
+try { best = parseInt(localStorage.getItem('sbest')) || 0; } catch(e) {}
+BE.innerHTML = best;
+
+var snake, dir, ndir, food, score, level, running, tid;
+
+function init() {
+  snake = [{x:9,y:9},{x:8,y:9},{x:7,y:9}];
+  dir = {x:1,y:0};
+  ndir = {x:1,y:0};
+  score = 0; level = 1; running = false;
+  SE.innerHTML = '0';
+  LE.innerHTML = '1';
+  OE.style.display = 'none';
+  placeFood();
+  draw();
+}
+
+function placeFood() {
+  var free = [];
+  var i, j, ok, x, y;
+  for (x = 0; x < COL; x++) {
+    for (y = 0; y < ROW; y++) {
+      ok = true;
+      for (i = 0; i < snake.length; i++) {
+        if (snake[i].x === x && snake[i].y === y) { ok = false; break; }
+      }
+      if (ok) free.push({x:x, y:y});
+    }
+  }
+  food = free[Math.floor(Math.random() * free.length)];
+}
+
+function draw() {
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 0, 324, 324);
+  if (food) {
+    ctx.fillStyle = '#ff3366';
+    ctx.fillRect(food.x * SZ + 2, food.y * SZ + 2, SZ - 4, SZ - 4);
+  }
+  for (var i = 0; i < snake.length; i++) {
+    ctx.fillStyle = i === 0 ? '#00ffaa' : '#00ffc8';
+    ctx.fillRect(snake[i].x * SZ + 1, snake[i].y * SZ + 1, SZ - 2, SZ - 2);
+  }
+}
+
+function loop() {
+  if (!running) return;
+  step();
+  var spd = Math.max(150 - (level - 1) * 12, 60);
+  tid = setTimeout(loop, spd);
+}
+
+function step() {
+  dir = {x: ndir.x, y: ndir.y};
+  var h = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+  if (h.x < 0 || h.x >= COL || h.y < 0 || h.y >= ROW) { end(); return; }
+  for (var i = 0; i < snake.length; i++) {
+    if (snake[i].x === h.x && snake[i].y === h.y) { end(); return; }
+  }
+  snake.unshift(h);
+  if (food && h.x === food.x && h.y === food.y) {
+    score += 10; level = Math.floor(score / 50) + 1;
+    SE.innerHTML = score; LE.innerHTML = level; placeFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function start() {
+  if (running) return;
+  init(); running = true; loop();
+}
+
+function end() {
+  running = false; clearTimeout(tid);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('sbest', best); } catch(e) {}
+    BE.innerHTML = best;
+  }
+  FSE.innerHTML = '寰楀垎 ' + score;
+  OE.style.display = 'block';
+}
+
+// Canvas 鐐瑰嚮寮€濮?cvs.onclick = function() { start(); };
+
+// 閲嶈瘯
+document.getElementById('retry').onclick = function() { start(); };
+
+// 鏂瑰悜鎸夐挳
+document.getElementById('bu').onclick = function() {
+  if (!running) { start(); return; }
+  if (!(0 === -dir.x && -1 === -dir.y)) ndir = {x:0, y:-1};
+};
+document.getElementById('bd').onclick = function() {
+  if (!running) { start(); return; }
+  if (!(0 === -dir.x && 1 === -dir.y)) ndir = {x:0, y:1};
+};
+document.getElementById('bl').onclick = function() {
+  if (!running) { start(); return; }
+  if (!(-1 === -dir.x && 0 === -dir.y)) ndir = {x:-1, y:0};
+};
+document.getElementById('br').onclick = function() {
+  if (!running) { start(); return; }
+  if (!(1 === -dir.x && 0 === -dir.y)) ndir = {x:1, y:0};
+};
+
+// 閿洏
+document.onkeydown = function(e) {
+  var map = {ArrowUp:'u', ArrowDown:'d', ArrowLeft:'l', ArrowRight:'r'};
+  var k = map[e.key];
+  if (k) {
+    e.preventDefault();
+    if (k === 'u') { if (!running) { start(); return; } if (!(0 === -dir.x && -1 === -dir.y)) ndir = {x:0, y:-1}; }
+    if (k === 'd') { if (!running) { start(); return; } if (!(0 === -dir.x && 1 === -dir.y)) ndir = {x:0, y:1}; }
+    if (k === 'l') { if (!running) { start(); return; } if (!(-1 === -dir.x && 0 === -dir.y)) ndir = {x:-1, y:0}; }
+    if (k === 'r') { if (!running) { start(); return; } if (!(1 === -dir.x && 0 === -dir.y)) ndir = {x:1, y:0}; }
+  }
+};
+
+init();
+draw();
+</script>
+</body>
+</html>
